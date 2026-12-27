@@ -1,7 +1,9 @@
 // The app without a server: the same core runs on the phone and keeps its database in the phone's storage.
 import { createApp } from './core/app.js';
+import { createSync } from './sync.js';
 const native = window.SECNative || null, root = document.getElementById('app');
-let SQL, raw, app, dirty = false;
+const cloud = native ? null : document.querySelector('meta[name="sec-cloud"]')?.content.split('|'); // the Android file has no internet permission
+let SQL, raw, app, sync = null, dirty = false;
 
 const store = fn => new Promise((ok, no) => {
   const o = indexedDB.open('smart-english-class', 1); o.onupgradeneeded = () => o.result.createObjectStore('files'); o.onerror = () => no(o.error);
@@ -9,11 +11,12 @@ const store = fn => new Promise((ok, no) => {
 });
 const message = (title, text) => { root.innerHTML = '<main class="stack"><h1></h1><p></p><button class="btn">Try again</button></main>'; root.querySelector('h1').textContent = title; root.querySelector('p').textContent = text; root.querySelector('button').onclick = () => location.reload(); };
 
-function connect(database) {
-  const q = async (sql, args = []) => {
+const query = database => async (sql, args = []) => {
     if (!/^\s*(SELECT|PRAGMA)/i.test(sql)) dirty = true;
     const s = database.prepare(sql); try { s.bind(args.map(v => v === undefined ? null : v)); const out = []; while (s.step()) out.push(s.getAsObject()); return out; } finally { s.free(); }
   };
+function connect(database) {
+  const q = query(database);
   const batch = async list => { database.exec('BEGIN'); try { for (const [s, a] of list) await q(s, a); database.exec('COMMIT'); } catch (e) { database.exec('ROLLBACK'); throw e; } };
   return createApp({ db: { q, batch }, iterations: 1000, local: true });
 }
@@ -33,11 +36,12 @@ const toB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 3276
 const fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 
 const host = window.SEC_HOST = {
-  web: !native, ready: false, apk: document.querySelector('meta[name="sec-apk"]')?.content || null,
+  web: !native, cloud: null, ready: false, apk: document.querySelector('meta[name="sec-apk"]')?.content || null,
   call: (method, path, data = {}) => inTurn(async () => {
     const plain = JSON.parse(JSON.stringify(data));
     const r = await app.handle({ method, path, ...(method === 'GET' ? { query: Object.fromEntries(Object.entries(plain).map(([k, v]) => [k, String(v)])) } : { body: plain }) });
     try { await keep(); } catch (e) { console.error(e); return { status: 507, body: { error: 'Your phone could not save this. Free some space, then try again.' } }; }
+    if (method === 'POST' && r.status === 200) sync?.soon();
     return JSON.parse(JSON.stringify(r));
   }),
   async save(filename, text) {
@@ -52,9 +56,9 @@ const host = window.SEC_HOST = {
       for (const t of ['lessons', 'items', 'exams', 'units', 'sources']) next.run(`DELETE FROM ${t}`); next.run("UPDATE settings SET value='\"copy\"' WHERE key='seeded'");
     } catch { next?.close(); throw wrong; }
     const nextApp = connect(next); try { await nextApp.init(); } catch { next.close(); throw wrong; }
-    raw.close(); raw = next; app = nextApp; dirty = true; await keep();
+    raw.close(); raw = next; app = nextApp; dirty = true; await keep(); await sync?.open();
   }),
-  erase: () => inTurn(async () => { raw.close(); raw = new SQL.Database(); app = connect(raw); await app.init(); dirty = true; await keep(); try { Object.keys(localStorage).filter(k => k.startsWith('sec-')).forEach(k => localStorage.removeItem(k)); } catch { /* storage is closed */ } }),
+  erase: async () => { await sync?.leave().catch(() => {}); return inTurn(async () => { raw.close(); raw = new SQL.Database(); app = connect(raw); await app.init(); dirty = true; await keep(); try { Object.keys(localStorage).filter(k => k.startsWith('sec-')).forEach(k => localStorage.removeItem(k)); } catch { /* storage is closed */ } await sync?.open(); }); },
   async open(start) {
     try {
       if (!native && navigator.locks) { // two open tabs would write over each other
@@ -64,7 +68,9 @@ const host = window.SEC_HOST = {
       if (!native && await useNewVersion()) return;
       SQL = await window.initSqlJs({ wasmBinary: await (await fetch('sql-wasm.wasm')).arrayBuffer() });
       const saved = await store(s => s.get('db')); raw = new SQL.Database(saved); app = connect(raw); await app.init(); await keep();
-      navigator.storage?.persist?.().catch(() => {}); await start();
+      navigator.storage?.persist?.().catch(() => {});
+      if (cloud?.[0]) { sync = host.cloud = createSync({ url: cloud[0], key: cloud[1], ask: inTurn, handle: x => app.handle(x), q: (s, a) => query(raw)(s, a), keep }); await sync.open(); addEventListener('online', () => sync.soon(1000)); document.addEventListener('visibilitychange', () => { if (document.hidden) sync.soon(0); }); }
+      await start();
     } catch (e) { console.error(e); message('The app did not open', 'Your progress was not changed. Close the app, open it again, and check that your phone has free space.'); }
   },
 };
