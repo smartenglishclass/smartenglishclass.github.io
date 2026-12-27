@@ -20,6 +20,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.wide{width:100%}.link{background:none;border:0;padding:.6rem 0;min-height:44px;color:var(--main);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}.between{justify-content:space-between}.stack>*+*{margin-top:1rem}.big>*+*{margin-top:2.2rem}.tight>*+*{margin-top:.45rem}.tight>.list{margin-top:.8rem}
 .soft{color:var(--soft)}.fine{font-size:.9rem}.ar{direction:rtl;text-align:right;font-size:1.06rem;line-height:1.9}
+/* Arabic help in small letters under the English */
+.ar2{display:block;direction:rtl;unicode-bidi:isolate;font-size:max(.78em,.78rem);font-weight:400;line-height:1.65;letter-spacing:0;color:inherit;margin-top:.1rem;text-wrap:pretty}
+p>.ar2,.q>.ar2{text-align:right}h1>.ar2,h2>.ar2,h3>.ar2,.tile .ar2,.item .ar2,li .ar2,.tag>.ar2,label .ar2,.meter span .ar2:last-child{text-align:left;font-weight:400}h1>.ar2{font-size:.6em}
+.btn:has(>.ar2){flex-wrap:wrap;column-gap:.5rem;row-gap:0}.btn>.ar2{flex-basis:100%;line-height:1.4;margin:0}.btn:not(:has(>svg)):has(>.ar2){flex-direction:column}
+.nav .ar2{font-size:.68rem;line-height:1.3;margin:0;text-align:center}
 /* shell */
 .shell{min-height:100vh;padding-bottom:84px}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:.75rem;padding:.55rem 16px;background:var(--deep);color:#fff}

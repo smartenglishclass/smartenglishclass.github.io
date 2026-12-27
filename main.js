@@ -1,6 +1,8 @@
 import { h, $, $$, set, get, post, go, toast, dialog, values, quiet, share, S, icon, logo, star, mosaic, fields, linkLevel, streamOptions } from './ui.js';
 import { views } from './student.js';
 import { teacherViews } from './teacher.js';
+import { startArabic, arabicOn, setArabic } from './arabic.js';
+startArabic();
 const app = document.getElementById('app'); let joinCode = null, installEvent = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
 
@@ -52,6 +54,7 @@ document.addEventListener('click', async e => {
     erase: async () => { if (await dialog('Delete everything?', h`<p>This deletes your name, answers, words and texts from this phone.${window.SEC_HOST.cloud?.state ? ' If you have internet, it also deletes your results from your class.' : ''} You cannot undo it. Save a copy first if you want to keep them.</p><label class="f">Write DELETE to confirm<input name="w" autocomplete="off"></label>`, { ok: 'Delete', bad: true, submit: async f => { if (f.w.trim() !== 'DELETE') throw new Error('Write DELETE in capital letters.'); await window.SEC_HOST.erase(); } })) { S.user = S.stats = null; clearHash(); await start(); } },
     send: async () => { b.disabled = true; try { await window.SEC_HOST.cloud.send(); toast('Your results are sent.'); render(); } catch (x) { toast(x.message); } b.disabled = false; },
     leave: async () => { const c = window.SEC_HOST.cloud; if (await dialog(`Leave ${c.state.name}?`, h`<p>Your results are deleted from the class. Your progress stays on this phone.</p>`, { ok: 'Leave class', bad: true, submit: () => c.leave().then(() => true) })) { toast('You left the class.'); render(); } },
+    arabic: () => { setArabic(!arabicOn()); dispatchEvent(new Event('sec-user')); },
     share: () => share(b.dataset.text),
     install: async () => { if (matchMedia('(display-mode: standalone)').matches) return toast('The app is already installed.'); if (installEvent) { installEvent.prompt(); installEvent = null; } else dialog('Install on your phone', h`<ol><li>Open this app in Chrome.</li><li>Tap the menu with three dots.</li><li>Tap “Install app” or “Add to Home screen”.</li></ol>`, { ok: null }); } }[b.dataset.a]; act?.();
 });
