@@ -12,3 +12,4 @@ a,.link,details>summary{color:#1c3fb7}
 .filter{display:inline-block;width:auto;margin:0}
 .miss{padding:.9rem 0}.miss p+p{margin-top:.25rem}
 .meter{grid-template-columns:minmax(0,1fr) 5.5rem 3rem}
+.item .grow>span{display:block}
