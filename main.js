@@ -8,7 +8,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent 
 
 const STUDENT = [['home', 'home', 'Home', 1], ['programme', 'map', 'My programme'], ['learn', 'book', 'Learn', 1], ['practise', 'pen', 'Practise', 1], ['exam', 'cap', 'Exam', 1], ['improve', 'globe', 'Improve Your English'], ['progress', 'chart', 'My progress'], ['profile', 'user', 'Profile'], ['more', 'more', 'More', 2]];
 const STAFF = [['home', 'users', 'Classes', 1], ['reviews', 'pen', 'To mark', 1], ['content', 'book', 'Lessons', 1], ['admin', 'gear', 'Admin', 1], ['profile', 'user', 'Profile', 1]];
-const parent = { lesson: 'learn', play: 'practise', skill: 'practise', type: 'practise', objective: 'practise', repair: 'practise', run: 'exam', class: 'home', student: 'home', edit: 'content', source: 'content', words: 'practise', texts: 'practise', partner: 'practise', tutor: 'learn', diagnostic: 'home' };
+const parent = { lesson: 'learn', play: 'practise', skill: 'practise', type: 'practise', objective: 'practise', repair: 'practise', run: 'exam', class: 'home', student: 'home', edit: 'content', source: 'content', words: 'practise', texts: 'practise', partner: 'practise', tutor: 'learn', diagnostic: 'home', unit: 'programme', game: 'programme' };
 
 function shell() {
   const st = S.user.role === 'student', items = st ? STUDENT.filter(n => n[0] !== 'exam' || S.user.level === 2).map(n => n[0] === 'improve' && S.user.level === 1 ? [n[0], n[1], 'Improve', 1] : n) : STAFF.filter(n => n[0] !== 'admin' || S.user.role === 'admin');
@@ -46,7 +46,7 @@ addEventListener('sec-removed', e => { toast(`You are no longer in ${e.detail}. 
 async function joinClass(code) { try { const r = await post('join', { code }); toast(`You joined ${r.name}.`); joinCode = null; return r; } catch (e) { toast(e.message); } }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
-  const act = { objective: () => S.user && go('objective-' + b.dataset.id), join: async () => { if (S.boot.local) return classJoin(); const r = await dialog('Join a class', h`<label class="f">Class code from your teacher<input name="code" autocapitalize="characters" autocomplete="off"></label>`, { ok: 'Join class', submit: f => post('join', f) }); if (r) { toast(`You joined ${r.name}.`); render(); } },
+  const act = { objective: () => S.user && go((b.dataset.unit ? 'unit-' : 'objective-') + b.dataset.id), join: async () => { if (S.boot.local) return classJoin(); const r = await dialog('Join a class', h`<label class="f">Class code from your teacher<input name="code" autocapitalize="characters" autocomplete="off"></label>`, { ok: 'Join class', submit: f => post('join', f) }); if (r) { toast(`You joined ${r.name}.`); render(); } },
     logout: async () => { await post('logout').catch(() => {}); S.user = S.stats = null; clearHash(); gate(); },
     password: async () => { if (await dialog('Change password', h`<label class="f">Current password<input type="password" name="old" autocomplete="current-password"></label><label class="f">New password <small>At least 8 characters.</small><input type="password" name="password" autocomplete="new-password"></label>`, { submit: f => post('password', f) })) toast('Password changed.'); },
     backup: async () => { try { await window.SEC_HOST.backup(); } catch (x) { toast(x.message); } },

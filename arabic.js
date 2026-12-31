@@ -113,6 +113,16 @@ Opinion | الرأي
 Open the lessons | افتح الدروس
 Compare | قارن
 Show the Arabic | أظهر العربية
+Phone games | ألعاب الهاتف
+Games by unit | ألعاب كل وحدة
+Swipe | اسحب البطاقة
+Word Rain | مطر الكلمات
+Phone Chat | دردشة
+Stairway Climb | صعود الدرج
+Play again | العب مرة أخرى
+Next game | اللعبة التالية
+Next unit | الوحدة التالية
+Keep climbing | واصل الصعود
 `)), CHOICES = new Map(table(`
 Choose | اختر
 1st Bac | الأولى باكالوريا

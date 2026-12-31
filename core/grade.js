@@ -20,7 +20,8 @@ export function shuffle(arr, seed) {
   return idx;
 }
 
-export const TYPES = ['choice', 'gap', 'build', 'transform', 'match', 'order', 'errors', 'evidence', 'tf', 'clue', 'dictation', 'branch', 'write'];
+export const TYPES = ['choice', 'gap', 'build', 'transform', 'match', 'order', 'errors', 'evidence', 'tf', 'clue', 'dictation', 'branch', 'swipe', 'rain', 'write'];
+export const GAMES = ['branch', 'swipe', 'rain']; // played on their own screen, never mixed into a list of questions
 
 export function validate(type, d) {
   const e = [];
@@ -42,6 +43,8 @@ export function validate(type, d) {
   if ((type === 'evidence' || type === 'tf') && (!strs(d.sentences, 2) || !Number.isInteger(d.evidence) || !d.sentences[d.evidence])) e.push('Choose the sentence that gives the evidence.');
   if (type === 'tf' && typeof d.truth !== 'boolean') e.push('Say if the statement is true or false.');
   if (type === 'clue' && !strs(d.clues, 2)) e.push('Give at least two clues.');
+  if (type === 'swipe' && !(str(d.left) && str(d.right) && Array.isArray(d.cards) && d.cards.length >= 4 && d.cards.every(c => str(c[0]) && (c[1] === 0 || c[1] === 1)))) e.push('Give two sides and at least four cards.');
+  if (type === 'rain' && !(strs(d.good, 3) && strs(d.bad, 3) && !d.good.some(w => d.bad.includes(w)))) e.push('Give at least three words to catch and three to leave.');
   if (type === 'write' && !(d.min > 0 && d.max >= d.min)) e.push('Give a target length.');
   if (type === 'branch' && !(d.nodes?.start && Object.values(d.nodes).every(n => str(n.text) && (n.choices || []).every(c => d.nodes[c.to])))) e.push('Every choice must lead to a part of the story.');
   if (type !== 'write' && !str(d.why)) e.push('Write an explanation of the answer.');
@@ -56,14 +59,17 @@ export function strip(item) {
     case 'choice': o.options = d.options; if (d.say) o.say = d.say; break;
     case 'build': o.words = d.words || shuffle(d.accept[0].replace(/[.?!]$/, '').split(' '), item.id).map(i => d.accept[0].replace(/[.?!]$/, '').split(' ')[i]); break;
     case 'transform': o.start = d.start; break;
-    case 'match': { o.left = d.pairs.map(p => p[0]); const r = [...d.pairs.map(p => p[1]), ...(d.extra || [])]; o.right = shuffle(r, item.id).map(i => r[i]); break; }
+    case 'match': { o.left = d.pairs.map(p => p[0]); const r = [...new Set([...d.pairs.map(p => p[1]), ...(d.extra || [])])]; o.right = shuffle(r, item.id).map(i => r[i]); break; }
     case 'order': o.lines = shuffle(d.lines, item.id).map(i => d.lines[i]); break;
     case 'errors': o.parts = d.parts.map(p => p.t); o.count = d.parts.filter(p => p.fix).length; break;
     case 'tf': o.statement = d.statement; o.sentences = d.sentences; break;
     case 'evidence': o.sentences = d.sentences; break;
     case 'clue': o.clues = d.clues; break;
     case 'dictation': o.say = d.accept[0]; break; // spoken by the phone; the app never prints it before the answer
-    case 'branch': o.nodes = Object.fromEntries(Object.entries(d.nodes).map(([k, n]) => [k, { who: n.who, text: n.text, end: n.end, choices: (n.choices || []).map(c => ({ t: c.t, to: c.to })) }])); break;
+    case 'branch': o.nodes = Object.fromEntries(Object.entries(d.nodes).map(([k, n]) => [k, { who: n.who, text: n.text, next: n.next, mood: n.mood, end: n.end, choices: (n.choices || []).map(c => ({ t: c.t, to: c.to })) }])); break;
+    // In these two games every tap is answered at once, so the phone needs the key. They are practice, never a test.
+    case 'swipe': o.left = d.left; o.right = d.right; o.cards = d.cards; o.why = d.why; break;
+    case 'rain': o.good = d.good; o.bad = d.bad; o.why = d.why; break;
     case 'write': o.min = d.min; o.max = d.max; o.plan = d.plan; o.minutes = d.minutes; break;
   }
   return { ...base, data: JSON.parse(JSON.stringify(o)) };
@@ -112,6 +118,14 @@ export function grade(item, answer) {
       let n = d.nodes.start, pts = 0, max = 0; const path = Array.isArray(a.path) ? a.path : []; const detail = [];
       for (const i of path) { const c = n?.choices?.[i]; if (!c) break; pts += c.pts ?? 1; max += 1; detail.push({ said: c.t, note: c.note, ok: (c.pts ?? 1) >= 1 }); n = d.nodes[c.to]; }
       return { score: n?.choices?.length || !max ? 0 : pts / max, solution: d.why, detail };
+    }
+    case 'swipe': { // a.sides: the side chosen the first time each card was shown, in the order of the cards
+      const got = Array.isArray(a.sides) ? a.sides : [];
+      return { score: d.cards.filter((c, i) => got[i] === c[1]).length / d.cards.length, solution: [0, 1].map(s => `${s ? d.right : d.left}: ${d.cards.filter(c => c[1] === s).map(c => c[0]).join(' / ')}`).join('\n') };
+    }
+    case 'rain': {
+      const got = new Set(Array.isArray(a.caught) ? a.caught : []), right = d.good.filter(w => got.has(w)).length, wrong = d.bad.filter(w => got.has(w)).length;
+      return { score: Math.max(0, right - wrong) / d.good.length, solution: d.good.join(', ') };
     }
     default: return { score: 0, solution: '', manual: true };
   }

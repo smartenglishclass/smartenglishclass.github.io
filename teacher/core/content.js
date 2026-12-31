@@ -1,4 +1,7 @@
-// Starter content written for this app. NOTHING here comes from Ticket to English or from a booklet.
+import { UNIT_OBJECTIVES } from './units.js';
+import { UNIT_LESSONS } from './booklet.js';
+import { PLAY_LESSONS, PLAY_OBJECTIVES } from './play.js';
+// Starter content written for this app. NOTHING in this file comes from Ticket to English or from a booklet: booklet lessons are in booklet.js.
 // Grammar topics follow the language areas named in the 2014 national exam specification (see BLUEPRINT.source).
 // Lessons are labelled "reinforcement" or "optional", never "official".
 export const BLUEPRINT = {
@@ -18,7 +21,7 @@ export const OBJECTIVES = [
   ['g.gerund', 'Choose -ing or to + verb', 'grammar'], ['g.relative', 'Use relative clauses', 'grammar'],
   ['v.words', 'Build and combine words', 'vocabulary'], ['f.social', 'Say the right thing', 'functions'],
   ['r.text', 'Understand a text', 'reading'], ['w.text', 'Write a clear text', 'writing'], ['l.short', 'Understand short recordings', 'listening'],
-  ['o.mistakes', 'Avoid common mistakes', 'grammar'], ['o.everyday', 'Everyday English', 'functions'], ['o.story', 'Read for pleasure', 'reading'],
+  ['o.mistakes', 'Avoid common mistakes', 'grammar'], ['o.everyday', 'Everyday English', 'functions'], ['o.story', 'Read for pleasure', 'reading'], ...UNIT_OBJECTIVES, ...PLAY_OBJECTIVES,
 ];
 const C = (stage, difficulty, q, options, answer, why, x = {}) => ({ type: 'choice', stage, difficulty, data: { q, options, answer, why, ...x } });
 const G = (stage, difficulty, q, text, accept, why, x = {}) => ({ type: 'gap', stage, difficulty, data: { q, text, accept, why, ...x } });
@@ -28,7 +31,9 @@ const M = (stage, difficulty, q, pairs, why, extra) => ({ type: 'match', stage, 
 const D = (stage, difficulty, parts, why) => ({ type: 'errors', stage, difficulty, data: { label: 'Grammar Detective', q: 'Find the mistakes. Tap a part to correct it.', parts: parts.map(p => Array.isArray(p) ? { t: p[0], fix: p[1], why: p[2] } : { t: p }), why } });
 const W = (stage, difficulty, wrong, options, answer, why) => C(stage, difficulty, 'What went wrong in this sentence?', options, answer, why, { label: 'What Went Wrong?', text: wrong });
 
-export const LESSONS = [
+// The first five units, then the booklet lessons of Unit 5, then the other units: this is the order in which new lessons are suggested.
+const cut = PLAY_LESSONS.findIndex(l => l.id === 'u5-words');
+export const LESSONS = [...PLAY_LESSONS.slice(0, cut), ...UNIT_LESSONS, ...PLAY_LESSONS.slice(cut),
 { id: 's-tenses', title: 'Past simple, present perfect and past perfect', objective: 'g.tenses', skill: 'grammar', level: 2, origin: 'reinforcement',
   body: {
     intro: 'Three tenses talk about the past, and each one answers a different question. When did it happen? Does it matter now? What happened first?',

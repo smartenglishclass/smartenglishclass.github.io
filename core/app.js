@@ -3,7 +3,8 @@
 import { SCHEMA, TABLES } from './schema.js';
 import { STREAMS, streamGroup } from './streams.js';
 import { LESSONS, OBJECTIVES, EXAMS, BLUEPRINT } from './content.js';
-import { grade, strip, validate, norm, shuffle } from './grade.js';
+import { SOURCES, UNITS } from './units.js';
+import { grade, strip, validate, norm, shuffle, GAMES } from './grade.js';
 import { generated, generatorFor, GENERATORS } from './generate.js';
 
 const DAY = 86400000, STEPS = [1, 3, 7, 16, 35, 70];
@@ -39,14 +40,17 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
   async function init() {
     for (const s of SCHEMA.split(';').map(x => x.trim()).filter(Boolean)) await db.q(s);
     // On a student's own phone, a new version of the app brings new lessons. Answers and progress are never touched.
-    const version = local ? await sha(J([OBJECTIVES, LESSONS, EXAMS, BLUEPRINT])) : 1, had = await setting('seeded', 0);
+    const version = local ? await sha(J([OBJECTIVES, LESSONS, EXAMS, BLUEPRINT, SOURCES, UNITS])) : 1, had = await setting('seeded', 0);
     if (had === version || (had && !local)) return;
     const t = now(), stmts = had ? ['lessons', 'items', 'exams'].map(x => [`DELETE FROM ${x} WHERE created_by IS NULL`, []]) : [];
     for (const [k, l, s] of OBJECTIVES) stmts.push([`INSERT OR ${local ? 'REPLACE' : 'IGNORE'} INTO objectives VALUES(?,?,?)`, [k, l, s]]);
+    if (local) stmts.push(['DELETE FROM units', []], ['DELETE FROM sources', []]);
+    for (const s of SOURCES) stmts.push(['INSERT OR IGNORE INTO sources(id,title,kind,level,filename,content,pages,uploaded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)', [s.id, s.title, s.kind, s.level, null, '[]', 0, '', t]]);
+    for (const x of UNITS) stmts.push(['INSERT OR IGNORE INTO units VALUES(?,?,?,?,?,?,?,?)', [x.id, x.level, '["*"]', x.title, x.position, x.source, x.ref, t]]);
     LESSONS.forEach((l, i) => {
       const body = { ...l.body, passage: l.passage };
       stmts.push(['INSERT OR IGNORE INTO lessons(id,unit_id,level,streams,title,skill,objective,origin,source_note,status,position,body,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [l.id, null, l.level, '["*"]', l.title, l.skill, l.objective, l.origin, l.origin === 'optional' ? 'General English. Not part of the programme.' : 'Extra practice written for this app. It does not come from the textbook.', 'published', i, J(body), null, t]]);
+        [l.id, l.unit || null, l.level, '["*"]', l.title, l.skill, l.objective, l.origin, l.note || (l.unit ? `From ${SOURCES.find(s => s.level === l.level).title}, ${l.page}. The explanations and corrections were written for this app.` : l.origin === 'optional' ? 'General English. Not part of the programme.' : 'Extra practice written for this app. It does not come from the textbook.'), 'published', i, J(body), null, t]]);
       l.items.forEach((it, n) => {
         const d = { ...it.data }; if (d.passage) { d.sentences = l.passage.sentences; d.title = l.passage.title; delete d.passage; }
         stmts.push(['INSERT OR IGNORE INTO items(id,lesson_id,objective,skill,type,stage,difficulty,status,ai,position,data,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,0,?,?,?,?)',
@@ -149,10 +153,11 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
       return { objective: r.objective, label: r.label, skill: r.skill, level: r.level, seen: r.seen, due_at: r.due_at, weak: last.length >= 3 && avg < 0.6, recent: avg };
     });
   }
+  const one1 = l => l.length ? [l[C.getRandomValues(new Uint32Array(1))[0] % l.length]] : [];
   const wanted = l => l < 0.45 ? 1 : l < 0.75 ? 2 : 3;
   // Picks questions: weak and due objectives first, right difficulty, not seen recently, new generated questions when the bank is used up.
   async function pick(u, { objective, skill, n = 6, types, mixed, seed }) {
-    const items = (await visibleItems(u)).filter(i => i.type !== 'write' && i.type !== 'branch' && (!types || types.includes(i.type)) && (!skill || i.skill === skill) && (!objective || i.objective === objective));
+    const items = (await visibleItems(u)).filter(i => i.type !== 'write' && !GAMES.includes(i.type) && (!types || types.includes(i.type)) && (!skill || i.skill === skill) && (!objective || i.objective === objective));
     const m = Object.fromEntries((await masteryOf(u.id)).map(x => [x.objective, x])), t = now();
     const seen = Object.fromEntries((await all('SELECT item_id, MAX(created_at) t FROM attempts WHERE user_id=? GROUP BY item_id', [u.id])).map(r => [r.item_id, r.t]));
     const opt = new Set((await all("SELECT id FROM lessons WHERE origin='optional'")).map(r => r.id));
@@ -359,10 +364,24 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     const dailyDone = Number((await one("SELECT COUNT(*) n FROM attempts WHERE user_id=? AND mode='daily' AND created_at>?", [u.id, t - DAY])).n);
     return { stats: s, next: next.slice(0, 3), assignments: as, classes, daily_done: dailyDone >= 5, words_due: Number((await one('SELECT COUNT(*) n FROM words WHERE user_id=? AND due_at<=?', [u.id, t])).n), mosaic: await mosaic(u, m) };
   });
-  async function mosaic(u, m) { const by = Object.fromEntries(m.map(x => [x.objective, x])), seen = new Set(), out = []; for (const l of await visibleLessons(u)) if (!seen.has(l.objective)) { seen.add(l.objective); const o = await one('SELECT label FROM objectives WHERE key=?', [l.objective]); out.push({ objective: l.objective, label: o?.label || l.title, skill: l.skill, level: by[l.objective]?.seen ? by[l.objective].level : null }); } return out; }
+  // One star for each general objective, and one star for each unit of the booklet: a star per lesson would fill the whole screen.
+  async function mosaic(u, m) {
+    const by = Object.fromEntries(m.map(x => [x.objective, x])), out = new Map(), label = Object.fromEntries((await all('SELECT key,label FROM objectives')).map(o => [o.key, o.label])), units = Object.fromEntries((await all('SELECT id,title FROM units')).map(x => [x.id, x.title]));
+    for (const l of await visibleLessons(u)) { const unit = l.objective.match(/^([au]\d+)\.[wfg]$/)?.[1], k = unit || l.objective, o = out.get(k) || { objective: k, unit: !!unit, label: unit ? units[unit] : label[k] || l.title, skill: l.skill, all: new Map() }; o.all.set(l.objective, by[l.objective]?.seen ? by[l.objective].level : null); out.set(k, o); }
+    return [...out.values()].map(({ all: a, ...o }) => { const v = [...a.values()]; return { ...o, level: v.every(x => x === null) ? null : v.reduce((s, x) => s + (x || 0), 0) / v.length }; });
+  }
   on('GET programme', 'student', async ({ u }) => {
     const units = (await all('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.level=? ORDER BY n.position', [u.level])).filter(x => P(x.streams, []).includes('*') || P(x.streams, []).includes(u.stream));
     return { units: units.map(x => ({ id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref })), lessons: await lessonCards(u), assignments: await assignmentsFor(u) };
+  });
+  // One unit of the booklet with its games, or (without an id) every quick question of the student's level for the long climb.
+  const quick = i => i.type === 'choice' && !i.data.say && !i.data.sentences && i.data.options.length <= 4;
+  on('GET unit', 'student', async ({ u, q }) => {
+    const best = Object.fromEntries((await all('SELECT item_id, MAX(score) s FROM attempts WHERE user_id=? GROUP BY item_id', [u.id])).map(r => [r.item_id, r.s])), cards = await lessonCards(u);
+    if (!q.id) { const unit = new Set(cards.filter(c => c.unit_id).map(c => c.id)), l = (await visibleItems(u)).filter(i => unit.has(i.lesson_id) && quick(i)); return { climb: shuffle(l, id()).slice(0, 150).map(i => strip(l[i])) }; }
+    const x = await one('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.id=? AND n.level=?', [q.id, u.level]); if (!x) fail(404, 'This unit was not found.');
+    const next = await one('SELECT id,title FROM units WHERE level=? AND position>? ORDER BY position LIMIT 1', [u.level, x.position]), lessons = cards.filter(c => c.unit_id === x.id), ids = new Set(lessons.map(l => l.id)), items = (await visibleItems(u)).filter(i => ids.has(i.lesson_id));
+    return { unit: { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref }, next: next || null, lessons, games: items.filter(i => i.stage === 'game').map(i => ({ ...strip(i), best: best[i.id] ?? null })), climb: items.filter(quick).map(strip) };
   });
   on('GET lesson', 'user', async ({ u, q }) => {
     const l = await one('SELECT * FROM lessons WHERE id=?', [q.id]); if (!l || (!isStaff(u) && (l.status !== 'published' || !fits(l, u)))) fail(404, 'This lesson was not found.');
@@ -377,7 +396,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     if (mode === 'daily') { const items = await pick(u, { n: 5, mixed: true, seed: u.id + dayKey(now()) }); return { title: 'Daily challenge', items: items.map(strip) }; }
     if (mode === 'escape') { const items = await pick(u, { skill: 'grammar', n: 6, mixed: true, types: ['choice', 'gap', 'build', 'transform', 'errors'] }); items.sort((a, b) => a.difficulty - b.difficulty); return { title: 'Grammar Escape Room', items: items.map(strip) }; }
     if (mode === 'words') return { title: 'Vocabulary Mission', items: (await pick(u, { skill: 'vocabulary', n: 6 })).map(strip) };
-    if (mode === 'skill') { if (!SKILLS.includes(q.skill)) fail(400, 'Choose a skill.'); const extra = q.skill === 'reading' || q.skill === 'functions' ? (await visibleItems(u)).filter(i => i.type === 'branch' && i.skill === q.skill).slice(0, 1) : []; return { title: q.skill[0].toUpperCase() + q.skill.slice(1), items: [...await pick(u, { skill: q.skill, n: 7 }), ...extra].map(strip) }; }
+    if (mode === 'skill') { if (!SKILLS.includes(q.skill)) fail(400, 'Choose a skill.'); const extra = q.skill === 'reading' || q.skill === 'functions' ? one1((await visibleItems(u)).filter(i => i.type === 'branch' && i.skill === q.skill)) : []; return { title: q.skill[0].toUpperCase() + q.skill.slice(1), items: [...await pick(u, { skill: q.skill, n: 7 }), ...extra].map(strip) }; }
     if (mode === 'type') { const map = { detective: [['errors'], 'Grammar Detective'], builder: [['build'], 'Sentence Builder'], wrong: [['choice'], 'What Went Wrong?'], clue: [['clue'], 'Word Detective'], evidence: [['evidence', 'tf'], 'Evidence Hunter'], story: [['branch'], 'Interactive Reading'], paragraph: [['order'], 'Build a Paragraph'], dictation: [['dictation'], 'Dictation'] }[q.type]; if (!map) fail(400, 'This activity was not found.');
       let items = (await visibleItems(u)).filter(i => map[0].includes(i.type) && (q.type !== 'wrong' || i.data.label === 'What Went Wrong?') && (q.type !== 'story' || i.data.label === 'Interactive Reading')); items = shuffle(items, id()).map(i => items[i]).slice(0, 6); return { title: map[1], items: items.map(strip) }; }
     if (mode === 'objective' || mode === 'repair') {
@@ -390,16 +409,16 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
   });
   on('GET diagnostic', 'student', async ({ u }) => {
     const pool = (await visibleItems(u)).filter(i => ['choice', 'gap'].includes(i.type) && !i.data.say), by = {}; for (const i of pool) (by[i.objective] ||= []).push(i);
-    const out = []; for (const k of Object.keys(by)) { const s = shuffle(by[k], u.id).map(i => by[k][i]); out.push(...s.slice(0, Object.keys(by).length < 5 ? 4 : 1)); }
-    return { title: 'Find your starting point', items: out.sort((a, b) => a.difficulty - b.difficulty).slice(0, 14).map(strip) };
+    const out = [], keys = Object.keys(by); for (const k of shuffle(keys, u.id).map(i => keys[i])) { const s = shuffle(by[k], u.id).map(i => by[k][i]); out.push(...s.slice(0, Object.keys(by).length < 5 ? 4 : 1)); }
+    return { title: 'Find your starting point', items: out.slice(0, 14).sort((a, b) => a.difficulty - b.difficulty).map(strip) };
   });
   on('POST diagnosed', 'student', async ({ u }) => { await db.q('UPDATE users SET diagnosed=1 WHERE id=?', [u.id]); return { ok: true, mastery: await masteryOf(u.id) }; });
   on('POST answer', 'user', async ({ u, b }) => {
     const item = await itemFor(u, b.item_id); if (item.type === 'write') fail(400, 'Hand in this text to your teacher instead.');
-    const g = grade(item, b.answer), mode = String(b.mode || 'practice').slice(0, 20), firstTry = !b.second, silent = mode === 'check' || mode === 'diagnostic';
+    const g = grade(item, b.answer), mode = String(b.mode || 'practice').slice(0, 20), firstTry = !b.second, silent = mode === 'check' || mode === 'diagnostic' || mode === 'game';
     if (isStaff(u)) return { score: g.score, solution: g.solution, why: item.data.why, detail: g.detail, gained: 0 };
     if (firstTry && g.score < 0.8 && !silent && item.type !== 'branch' && item.type !== 'clue') { await record(u, item, g.score, b.answer, mode); return { score: g.score, retry: true, hint: hintFor(item, b.answer), gained: 0 }; }
-    const score = firstTry ? g.score : Math.min(g.score, 0.8) * 0.75, r = await record(u, item, score, b.answer, firstTry ? mode : 'retry', firstTry ? (silent ? 0.45 : 0.35) : 0.15);
+    const score = firstTry ? g.score : Math.min(g.score, 0.8) * 0.75, r = await record(u, item, score, b.answer, firstTry ? mode : 'retry', firstTry ? (mode === 'game' ? 0.25 : silent ? 0.45 : 0.35) : 0.15);
     if (mode === 'diagnostic') return { score: g.score, gained: r.gained };
     const mem = g.disputable && await one('SELECT 1 x FROM members WHERE user_id=?', [u.id]);
     return { score: g.score, solution: g.solution, why: item.data.why, note: g.note, detail: g.detail, gained: r.gained, mastered: r.mastered, disputable: !!mem && !item.generated };

@@ -3,6 +3,23 @@
 
 // Words found inside reading texts, stories, dialogues and explanations. Longer expressions win over single words.
 export const WORDS = `
+drawer | درج المكتب
+freshly painted | مطلي حديثاً
+goalkeeper | حارس مرمى
+penalty | ضربة جزاء
+training session | حصة تدريبية
+rubbish field | مكان لرمي النفايات
+soil | تربة
+tower | برج
+iron | حديد
+culture shock | صدمة ثقافية
+witness | شاهد
+luckily | لحسن الحظ
+wise | حكيم
+waterfall | شلال
+alarm | منبّه
+proof | دليل
+crowd | حشد
 climbs | تصعد
 narrow | ضيّق
 passengers | ركّاب
@@ -75,7 +92,8 @@ apologise | يعتذر
 completely forgot | نسيت تماماً
 polite | مؤدّب
 rude | وقح
-situation | موقف
+situation of women | وضعية المرأة
+situation | وضعية
 sympathy | تعاطف
 encouragement | تشجيع
 receipt | وصل الشراء
@@ -112,6 +130,33 @@ situations | مواقف
 aloud | بصوت مرتفع
 favour | معروف
 informal | غير رسمي
+harm | يؤذي
+Abuse | الإساءة
+awareness | وعي
+counselling centres | مراكز الاستماع والتوجيه
+affected by | متضررات من
+legal | قانوني
+harassment | تحرّش
+sought help | طلبت المساعدة
+slapping | صفع
+arguments | شجارات
+terrified | مرعوبة
+bruises | كدمات
+social status | مكانة اجتماعية
+victim | ضحية
+threatened | هدّد
+servant | خادمة
+trilogy | ثلاثية
+kidnapped | مختطفون
+missing | مفقودين
+twist | مفاجأة في القصة
+give it away | أكشفها
+gripping | مشوّقة
+put down | أتركه
+convincing | مقنعة
+thought-provoking | يدعو إلى التفكير
+childish | طفولي
+thoroughly recommend | أنصح به بشدة
 `;
 
 // Whole lines: examples in the vocabulary, functions and everyday English lessons.
