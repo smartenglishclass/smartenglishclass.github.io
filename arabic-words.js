@@ -157,6 +157,76 @@ convincing | مقنعة
 thought-provoking | يدعو إلى التفكير
 childish | طفولي
 thoroughly recommend | أنصح به بشدة
+knocked on the door | طرقوا الباب
+equations | معادلات
+broken glass | زجاج مكسور
+pitch | ملعب
+shopkeepers | أصحاب المتاجر
+in return | مقابل ذلك
+sore throat | التهاب الحلق
+stomach ache | ألم في البطن
+honey | عسل
+herbs | أعشاب
+fever | حمّى
+infection | عدوى
+gave away | كانت توزّع مجاناً
+basket | سلّة
+earned | ربحت
+copied | قلّدت
+guard | حارس
+competition | مسابقة
+medal | ميدالية
+appeared | ظهرت
+searched for | بحثت عن
+tuning their instruments | يضبطون آلاتهم
+bride | عروس
+lit a candle | أشعلت شمعة
+trays | صوانٍ
+lips | شفاه
+wheelchair | كرسي متحرك
+town council | المجلس البلدي
+signatures | توقيعات
+ramp | منحدر للكراسي المتحركة
+twin babies | رضيعان توأمان
+ticket inspector | مراقب التذاكر
+goes wrong | تسوء
+loaves | أرغفة
+saved enough | ادّخر ما يكفي
+delivery boys | عمّال التوصيل
+as usual | كالعادة
+moustache | شارب
+poem | قصيدة
+pigeons | حمام
+ridiculous | مضحك
+raised six children | ربّت ستة أطفال
+signed my name | وقّعت اسمي
+fog | ضباب
+nets | شِباك
+drops | قطرات
+tank | خزّان
+applied for the job | تقدّمت للوظيفة
+without a single error | دون أي خطأ
+greeted | كانت تحيّي
+ice | جليد
+lorry | شاحنة
+broken down | تعطّلت
+pointed to | أشارت إلى
+find out | أعرف الحقيقة
+journalist | صحفي
+flood | فيضان
+blankets | أغطية
+tent | خيمة
+mud | وحل
+relief worker | عامل إغاثة
+blackboard | سبورة
+ground floor | الطابق السفلي
+corridor | ممرّ
+nurses | ممرضات
+complaints | شكاوى
+valid for one year | صالحة لمدة سنة
+equipment | معدّات
+heart specialist | طبيب قلب
+respected | كانت تحترمهم
 `;
 
 // Whole lines: examples in the vocabulary, functions and everyday English lessons.

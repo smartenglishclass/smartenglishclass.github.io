@@ -5,6 +5,8 @@
 import { shuffle } from './grade.js';
 import { PLAY1 } from './play1.js';
 import { PLAY2 } from './play2.js';
+import { readLesson } from './read.js';
+import { bacLesson } from './bac.js';
 
 const BOOK = { 1: { id: 'stairway-1b', title: 'Stairway to English, 1st Bac' }, 2: { id: 'stairway-2b', title: 'Stairway to English, 2nd Bac' } };
 export const PLAY_SOURCES = [1, 2].map(l => ({ ...BOOK[l], kind: 'booklet', level: l }));
@@ -43,5 +45,6 @@ function lessons(u, level) {
 }
 const all = [...PLAY1.map(u => [u, 1]), ...PLAY2.map(u => [u, 2])];
 export const PLAY_UNITS = all.map(([u, level]) => ({ id: u.id, title: u.title, level, source: BOOK[level].id, ref: `pages ${u.from} to ${u.to}`, position: Number(u.id.slice(1)) }));
-export const PLAY_LESSONS = all.flatMap(([u, level]) => lessons(u, level));
+// After the three lessons of a unit: a reading text, then (2nd Bac) questions from real national exams.
+export const PLAY_LESSONS = all.flatMap(([u, level]) => { const ls = lessons(u, level), bac = bacLesson(u, ls[2].objective); return [...ls, readLesson(u, level, BOOK[level].title), ...(bac ? [bac] : [])]; });
 export const PLAY_OBJECTIVES = all.flatMap(([u]) => Object.keys(SKILL).filter(k => !u[k].key).map(k => [`${u.id}.${KEY[k]}`, u[k].o, SKILL[k]]));

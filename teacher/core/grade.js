@@ -53,7 +53,7 @@ export function validate(type, d) {
 
 export function strip(item) {
   const d = item.data, base = { id: item.id, type: item.type, objective: item.objective, skill: item.skill, difficulty: item.difficulty, stage: item.stage, lesson_id: item.lesson_id };
-  const o = { q: d.q, label: d.label, text: d.text, passage: d.passage, title: d.title, say: undefined };
+  const o = { q: d.q, label: d.label, text: d.text, passage: d.passage, title: d.title, src: d.src, say: undefined };
   if (d.sentences) o.sentences = d.sentences;
   switch (item.type) {
     case 'choice': o.options = d.options; if (d.say) o.say = d.say; break;

@@ -7,6 +7,19 @@ const table = s => s.trim().split('\n').map(l => l.split(' | '));
 const BUTTONS = new Map(table(`
 Home | الرئيسية
 My programme | برنامجي
+Programme | البرنامج
+Start this unit | ابدأ هذه الوحدة
+Continue this unit | واصل هذه الوحدة
+See all the units | شاهد كل الوحدات
+Review this unit | راجع هذه الوحدة
+All the lessons | كل الدروس
+Advice | نصائح
+Unit reviews | مراجعة الوحدات
+Real papers | امتحانات حقيقية
+Practice exam | امتحان تجريبي
+Practise these questions | تدرّب على هذه الأسئلة
+Open the paper | افتح ورقة الامتحان
+Write a text from this paper | اكتب نصاً من هذا الامتحان
 Learn | تعلّم
 Practise | تدرّب
 Exam | الامتحان
@@ -147,7 +160,7 @@ Another stream | مسلك آخر
 const CAPITALS = new Set(table(WORDS).map(x => x[0]).filter(e => /^[A-Z]/.test(e)).map(e => e.toLowerCase())); // “Yet” at the start of a sentence is not the “yet” of the present perfect
 const FIND = new RegExp(`\\b(${[...WORD.keys()].sort((a, b) => b.length - a.length).join('|')})\\b`, 'gi');
 const reviews = n => `راجع ${n === 1 ? 'كلمة واحدة' : n === 2 ? 'كلمتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} كلمات` : `${n} كلمة`}`;
-const button = t => BUTTONS.get(t) || (/^Review \d+ words?$/.test(t) ? reviews(parseInt(t.slice(7), 10)) : null);
+const button = t => BUTTONS.get(t) || (/^Open Unit \d+$/.test(t) ? `افتح الوحدة ${t.slice(10)}` : null) || (/^Review \d+ words?$/.test(t) ? reviews(parseInt(t.slice(7), 10)) : null);
 
 const PRESS = '.btn,.link,.nav a span,.tile h3,.item strong', TEXTS = '.passage,.chat,.fb,[data-gloss]', EXAMPLE = '[data-gloss] .panel li';
 const NOT = '.exam,.ar,.ar2,ruby,h1,h2,h3,.tag,.btn,.link,.item,.meter,.opts,.sent,.bub.me,pre,textarea,input,select,[data-noar]';

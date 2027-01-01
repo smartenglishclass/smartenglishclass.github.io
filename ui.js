@@ -52,7 +52,7 @@ export const pct = v => v === null || v === undefined ? 'not started' : `${Math.
 export const bar = (v, plain) => h`<div class="bar ${plain ? '' : v < .45 ? 'low' : v >= .8 ? 'high' : ''}"><i style="width:${Math.round((v || 0) * 100)}%"></i></div>`;
 export const when = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
-export const ORIGIN = { official: 'From your programme', reinforcement: 'Extra practice', optional: 'General English' };
+export const ORIGIN = { official: 'From your programme', reinforcement: 'Extra practice', optional: 'General English', exam: 'National exam questions' };
 export const streamName = id => S.boot.streams.find(s => s.id === id)?.name || '';
 export const fields = { level: v => h`<label class="f">Level<select name="level" id="level"><option value="">Choose</option><option value="1" ${v == 1 ? raw('selected') : ''}>1st Bac</option><option value="2" ${v == 2 ? raw('selected') : ''}>2nd Bac</option></select></label>`, stream: (level, v) => h`<label class="f">Stream<select name="stream" id="stream">${streamOptions(level, v)}</select></label>` };
 export const streamOptions = (level, v) => h`<option value="">Choose</option>${S.boot.streams.filter(s => !level || s.levels.includes(Number(level))).map(s => h`<option value="${s.id}" ${s.id === v ? raw('selected') : ''}>${s.name}</option>`)}`;

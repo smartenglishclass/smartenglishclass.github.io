@@ -5,7 +5,7 @@ import { PLAY_LESSONS, PLAY_OBJECTIVES } from './play.js';
 // Grammar topics follow the language areas named in the 2014 national exam specification (see BLUEPRINT.source).
 // Lessons are labelled "reinforcement" or "optional", never "official".
 export const BLUEPRINT = {
-  source: 'Ministry exam specification for English, 2014, read from a public copy on alloschool.com. Not yet confirmed by a teacher.',
+  source: 'Ministry exam specification for English, 2014, read from a public copy on alloschool.com. The papers of 2023 and 2024 that we read follow it. Not yet confirmed by a teacher.',
   total: 40,
   sections: [
     { id: 'reading', name: 'Comprehension', points: 15 },
@@ -13,6 +13,8 @@ export const BLUEPRINT = {
     { id: 'writing', name: 'Writing', points: 10 },
   ],
   minutes: { arts: 180, humanities: 180, science: 120 },
+  coefficient: { arts: 4, humanities: 3, science: 2 },
+  words: { arts: '350 to 450', humanities: '300 to 400', science: '250 to 350' },
   confirmed: false,
 };
 export const OBJECTIVES = [

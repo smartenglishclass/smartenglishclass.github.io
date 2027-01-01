@@ -30,7 +30,7 @@ export function mountItem(el, item, value, change, { locked = false, sentences }
     case 'write': { const w = (a.text || '').trim().split(/\s+/).filter(Boolean).length; return h`${d.text && h`<blockquote class="panel" style="margin:0">${d.text}</blockquote>`}${d.plan && h`<div><strong>Plan</strong><ul>${d.plan.map(p => h`<li>${p}</li>`)}</ul></div>`}<textarea data-t rows="10" style="min-height:240px" aria-label="Your text" spellcheck="false"${dis}>${a.text || ''}</textarea><p class="soft" data-count>${plural(w, 'word')}. Write between ${d.min} and ${d.max} words.</p>`; }
   } }
   function draw() {
-    set(el, h`<div class="stack">${d.label && h`<p><span class="tag">${d.label}</span></p>`}<p class="q">${d.q}</p>${body()}</div>`); if (locked) return;
+    set(el, h`<div class="stack">${d.label && h`<p><span class="tag">${d.label}</span></p>`}<p class="q">${d.q}</p>${body()}${d.src && h`<p class="fine soft src">${d.src}</p>`}</div>`); if (locked) return;
     const on = (s, ev, f) => $$(s, el).forEach(e => e.addEventListener(ev, () => f(e)));
     on('[data-i]', 'click', e => { a.i = +e.dataset.i; up(); $(`[data-i="${a.i}"]`, el).focus(); });
     on('[data-t]', 'input', e => { a.text = e.value; up(false); const c = $('[data-count]', el); if (c) { const w = e.value.trim().split(/\s+/).filter(Boolean).length; c.textContent = `${plural(w, 'word')}. Write between ${d.min} and ${d.max} words.`; } });

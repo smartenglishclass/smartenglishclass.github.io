@@ -4,6 +4,7 @@ import { SCHEMA, TABLES } from './schema.js';
 import { STREAMS, streamGroup } from './streams.js';
 import { LESSONS, OBJECTIVES, EXAMS, BLUEPRINT } from './content.js';
 import { SOURCES, UNITS } from './units.js';
+import { PAPERS } from './bac.js';
 import { grade, strip, validate, norm, shuffle, GAMES } from './grade.js';
 import { generated, generatorFor, GENERATORS } from './generate.js';
 
@@ -54,7 +55,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
       l.items.forEach((it, n) => {
         const d = { ...it.data }; if (d.passage) { d.sentences = l.passage.sentences; d.title = l.passage.title; delete d.passage; }
         stmts.push(['INSERT OR IGNORE INTO items(id,lesson_id,objective,skill,type,stage,difficulty,status,ai,position,data,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,0,?,?,?,?)',
-          [`${l.id}-${n + 1}`, l.id, l.objective, l.skill, it.type, it.stage, it.difficulty, 'published', n, J(d), null, t]]);
+          [`${l.id}-${n + 1}`, l.id, it.objective || l.objective, it.skill || l.skill, it.type, it.stage, it.difficulty, 'published', n, J(d), null, t]]);
       });
     });
     for (const x of EXAMS) stmts.push(['INSERT OR IGNORE INTO exams(id,title,groups_,status,data,created_by,created_at) VALUES(?,?,?,?,?,?,?)', [x.id, x.title, J(x.groups), 'published', J(x.data), null, t]]);
@@ -202,7 +203,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
   async function lessonCards(u) {
     const ls = await visibleLessons(u), pr = await lessonProgress(u.id), counts = Object.fromEntries((await all("SELECT lesson_id l, COUNT(*) n, SUM(stage='check') c FROM items WHERE status='published' AND type<>'write' GROUP BY lesson_id")).map(r => [r.l, r]));
     return ls.map(l => { const p = pr[l.id], c = counts[l.id] || { n: 0, c: 0 }; const mark = p?.check ? p.checkSum / p.check : null;
-      return { id: l.id, unit_id: l.unit_id, title: l.title, skill: l.skill, objective: l.objective, origin: l.origin, source_note: l.source_note, total: Number(c.n), done: Math.min(p?.done || 0, Number(c.n)), check: mark, state: !p ? 'new' : c.c > 0 && p.check >= c.c && mark >= 0.7 ? 'done' : mark !== null && mark < 0.7 ? 'revise' : 'started' }; });
+      return { id: l.id, unit_id: l.unit_id, title: l.title, skill: l.skill, objective: l.objective, goal: P(l.body, {}).objectives?.[0] || '', origin: l.origin, source_note: l.source_note, total: Number(c.n), done: Math.min(p?.done || 0, Number(c.n)), check: mark, state: !p ? 'new' : c.c > 0 && p.check >= c.c && mark >= 0.7 ? 'done' : mark !== null && mark < 0.7 ? 'revise' : 'started' }; });
   }
   async function badges(u, s) {
     const m = await masteryOf(u.id), improved = Number((await one("SELECT COUNT(*) n FROM xp WHERE user_id=? AND reason LIKE 'improved:%'", [u.id])).n);
@@ -352,6 +353,14 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     await db.q('UPDATE users SET name=?, level=?, stream=?, weekly_goal=? WHERE id=?', [name, level, stream, goal, u.id]); return { user: pub({ ...u, name, level, stream, weekly_goal: goal }) };
   });
   on('POST join', 'student', async ({ u, b }) => { limit('join:' + u.id, 15); const c = await join(u, b.code); return { name: c.name }; });
+  // The units of the student's programme, each with what it teaches and how far the student is. `now` is the unit to open: the last one used, or the first one that is not finished.
+  async function programmeOf(u, cards) {
+    const list = (await all('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.level=? ORDER BY n.position', [u.level])).filter(x => P(x.streams, []).includes('*') || P(x.streams, []).includes(u.stream));
+    const units = list.map(x => { const ls = cards.filter(l => l.unit_id === x.id), own = ls.filter(l => l.origin === 'reinforcement'), sum = k => ls.reduce((n, l) => n + l[k], 0);
+      return { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref, lessons: ls.length, done: sum('done'), total: sum('total'), goals: (own.length ? own : ls).slice(0, 6).map(l => ({ id: l.id, skill: l.skill, text: l.goal || l.title, done: l.state === 'done' })), review: ls.find(l => l.origin === 'exam') || null }; });
+    const last = await one('SELECT l.unit_id x FROM attempts a JOIN lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.unit_id IS NOT NULL ORDER BY a.created_at DESC LIMIT 1', [u.id]), open = units.filter(x => x.total > x.done);
+    return { units, now: (open.find(x => x.id === last?.x) || open[0] || units[0])?.id || null };
+  }
   on('GET home', 'student', async ({ u }) => {
     const s = await stats(u), m = await masteryOf(u.id), as = await assignmentsFor(u), cards = await lessonCards(u), t = now();
     const classes = await all('SELECT c.id,c.name FROM classes c JOIN members m ON m.class_id=c.id WHERE m.user_id=?', [u.id]);
@@ -362,7 +371,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     for (const d of due.slice(0, 1)) next.push({ kind: 'review', objective: d.objective, title: d.label, why: 'It is time to see this again, before you forget it.' });
     const fresh_ = cards.find(c => c.state === 'new' && c.origin !== 'optional') || cards.find(c => c.state === 'new'); if (fresh_) next.push({ kind: 'lesson', id: fresh_.id, title: fresh_.title, why: 'A new lesson.' });
     const dailyDone = Number((await one("SELECT COUNT(*) n FROM attempts WHERE user_id=? AND mode='daily' AND created_at>?", [u.id, t - DAY])).n);
-    return { stats: s, next: next.slice(0, 3), assignments: as, classes, daily_done: dailyDone >= 5, words_due: Number((await one('SELECT COUNT(*) n FROM words WHERE user_id=? AND due_at<=?', [u.id, t])).n), mosaic: await mosaic(u, m) };
+    return { stats: s, programme: await programmeOf(u, cards), next: next.slice(0, 3), assignments: as, classes, daily_done: dailyDone >= 5, words_due: Number((await one('SELECT COUNT(*) n FROM words WHERE user_id=? AND due_at<=?', [u.id, t])).n), mosaic: await mosaic(u, m) };
   });
   // One star for each general objective, and one star for each unit of the booklet: a star per lesson would fill the whole screen.
   async function mosaic(u, m) {
@@ -371,8 +380,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     return [...out.values()].map(({ all: a, ...o }) => { const v = [...a.values()]; return { ...o, level: v.every(x => x === null) ? null : v.reduce((s, x) => s + (x || 0), 0) / v.length }; });
   }
   on('GET programme', 'student', async ({ u }) => {
-    const units = (await all('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.level=? ORDER BY n.position', [u.level])).filter(x => P(x.streams, []).includes('*') || P(x.streams, []).includes(u.stream));
-    return { units: units.map(x => ({ id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref })), lessons: await lessonCards(u), assignments: await assignmentsFor(u) };
+    const cards = await lessonCards(u); return { ...await programmeOf(u, cards), lessons: cards, assignments: await assignmentsFor(u) };
   });
   // One unit of the booklet with its games, or (without an id) every quick question of the student's level for the long climb.
   const quick = i => i.type === 'choice' && !i.data.say && !i.data.sentences && i.data.options.length <= 4;
@@ -396,6 +404,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     if (mode === 'daily') { const items = await pick(u, { n: 5, mixed: true, seed: u.id + dayKey(now()) }); return { title: 'Daily challenge', items: items.map(strip) }; }
     if (mode === 'escape') { const items = await pick(u, { skill: 'grammar', n: 6, mixed: true, types: ['choice', 'gap', 'build', 'transform', 'errors'] }); items.sort((a, b) => a.difficulty - b.difficulty); return { title: 'Grammar Escape Room', items: items.map(strip) }; }
     if (mode === 'words') return { title: 'Vocabulary Mission', items: (await pick(u, { skill: 'vocabulary', n: 6 })).map(strip) };
+    if (mode === 'paper') { const p = PAPERS.find(x => x.id === q.paper); if (!p) fail(404, 'This paper was not found.'); const items = (await visibleItems(u)).filter(i => i.data.paper === p.id && i.type !== 'write'); return { title: p.name, items: items.map(strip) }; }
     if (mode === 'skill') { if (!SKILLS.includes(q.skill)) fail(400, 'Choose a skill.'); const extra = q.skill === 'reading' || q.skill === 'functions' ? one1((await visibleItems(u)).filter(i => i.type === 'branch' && i.skill === q.skill)) : []; return { title: q.skill[0].toUpperCase() + q.skill.slice(1), items: [...await pick(u, { skill: q.skill, n: 7 }), ...extra].map(strip) }; }
     if (mode === 'type') { const map = { detective: [['errors'], 'Grammar Detective'], builder: [['build'], 'Sentence Builder'], wrong: [['choice'], 'What Went Wrong?'], clue: [['clue'], 'Word Detective'], evidence: [['evidence', 'tf'], 'Evidence Hunter'], story: [['branch'], 'Interactive Reading'], paragraph: [['order'], 'Build a Paragraph'], dictation: [['dictation'], 'Dictation'] }[q.type]; if (!map) fail(400, 'This activity was not found.');
       let items = (await visibleItems(u)).filter(i => map[0].includes(i.type) && (q.type !== 'wrong' || i.data.label === 'What Went Wrong?') && (q.type !== 'story' || i.data.label === 'Interactive Reading')); items = shuffle(items, id()).map(i => items[i]).slice(0, 6); return { title: map[1], items: items.map(strip) }; }
@@ -459,7 +468,9 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     const list = (await all("SELECT * FROM exams WHERE status='published' ORDER BY created_at")).filter(x => isStaff(u) || P(x.groups_, []).includes(g)).map(x => ({ id: x.id, title: x.title, note: P(x.data, {}).note }));
     const open = isStaff(u) ? null : await one('SELECT id, exam_id, ends_at FROM exam_runs WHERE user_id=? AND submitted_at IS NULL ORDER BY started_at DESC', [u.id]);
     const runs = []; if (!isStaff(u)) for (const r of await all('SELECT * FROM exam_runs WHERE user_id=? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC', [u.id])) { const v = await runView(r); runs.push({ id: r.id, exam_id: r.exam_id, at: r.submitted_at, got: v.auto, total: v.total, waiting: v.waiting, final20: v.final20 }); }
-    return { blueprint: bp, minutes: bp.minutes[g] ?? null, group: g, list, open, runs };
+    const bank = isStaff(u) ? [] : await visibleItems(u), papers = PAPERS.filter(p => isStaff(u) || p.group === g).map(p => ({ ...p, questions: bank.filter(i => i.data.paper === p.id && i.type !== 'write').length, write: bank.find(i => i.data.paper === p.id && i.type === 'write')?.lesson_id || null }));
+    const reviews = isStaff(u) ? [] : (await programmeOf(u, await lessonCards(u))).units.filter(x => x.review).map(x => ({ unit: x.title, ...x.review }));
+    return { blueprint: bp, minutes: bp.minutes[g] ?? null, coefficient: BLUEPRINT.coefficient[g], words: BLUEPRINT.words[g], group: g, list, open, runs, papers, reviews };
   });
   on('POST exam/start', 'student', async ({ u, b }) => {
     if (u.level !== 2) fail(403, 'National exam practice is for 2nd Bac students.');
