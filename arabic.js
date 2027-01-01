@@ -6,6 +6,12 @@ import { WORDS, LINES } from './arabic-words.js';
 const table = s => s.trim().split('\n').map(l => l.split(' | '));
 const BUTTONS = new Map(table(`
 Home | الرئيسية
+See the objectives | شاهد الأهداف
+See my weak points | شاهد نقاط ضعفي
+My weak points | نقاط ضعفي
+Mock exam | امتحان تجريبي
+Show only my mistakes | أظهر أخطائي فقط
+Show all the answers | أظهر كل الأجوبة
 My programme | برنامجي
 Programme | البرنامج
 Start this unit | ابدأ هذه الوحدة

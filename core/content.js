@@ -4,6 +4,7 @@ import { PLAY_LESSONS, PLAY_OBJECTIVES } from './play.js';
 // Starter content written for this app. NOTHING in this file comes from Ticket to English or from a booklet: booklet lessons are in booklet.js.
 // Grammar topics follow the language areas named in the 2014 national exam specification (see BLUEPRINT.source).
 // Lessons are labelled "reinforcement" or "optional", never "official".
+import { MOCKS } from './mock.js';
 export const BLUEPRINT = {
   source: 'Ministry exam specification for English, 2014, read from a public copy on alloschool.com. The papers of 2023 and 2024 that we read follow it. Not yet confirmed by a teacher.',
   total: 40,
@@ -390,4 +391,4 @@ export const EXAMS = [{ id: 'exam-1', title: 'Practice paper 1: A garden on the 
       { id: 'f1', points: 4, type: 'match', objective: 'f.social', skill: 'functions', data: { q: 'Match each sentence with what it expresses.', pairs: [['I wish I hadn’t sold my bike.', 'regret'], ['Would you mind turning down the music?', 'request'], ['If I were you, I would see a doctor.', 'advice'], ['I’m afraid this phone doesn’t work.', 'complaint']], extra: ['agreement'], why: 'I wish + had: regret. Would you mind: request. If I were you: advice. I’m afraid + a problem: complaint.' } }] },
     { section: 'writing', title: 'Task 1', items: [{ id: 'w1', points: 4, type: 'write', objective: 'w.text', skill: 'writing', data: { q: 'Your school wants to start a garden. Use these notes to write a short announcement: roof garden, volunteers needed, Saturday morning, bring old boxes, contact the science club.', min: 40, max: 70, plan: ['Say what, when and where.', 'Say what people should bring.', 'Say who to contact.'] } }] },
     { section: 'writing', title: 'Task 2', items: [{ id: 'w2', points: 6, type: 'write', objective: 'w.text', skill: 'writing', data: { q: 'Write an article for your school magazine about an activity that helped you to discover what you are good at.', min: 80, max: 120, plan: ['Introduce the activity.', 'Say what happened and what you learned.', 'Conclude with advice for your readers.'] } }] },
-  ] } }];
+  ] } }, ...MOCKS];

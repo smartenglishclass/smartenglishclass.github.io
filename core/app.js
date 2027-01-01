@@ -3,6 +3,7 @@
 import { SCHEMA, TABLES } from './schema.js';
 import { STREAMS, streamGroup } from './streams.js';
 import { LESSONS, OBJECTIVES, EXAMS, BLUEPRINT } from './content.js';
+import { NATIONAL_EXAM, weekTasks, mondayOf, daysBetween, isDay } from './plan.js';
 import { SOURCES, UNITS } from './units.js';
 import { PAPERS } from './bac.js';
 import { grade, strip, validate, norm, shuffle, GAMES } from './grade.js';
@@ -153,6 +154,11 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
       const last = recent.filter(a => a.objective === r.objective).slice(0, 6), avg = last.reduce((s, a) => s + a.score, 0) / (last.length || 1);
       return { objective: r.objective, label: r.label, skill: r.skill, level: r.level, seen: r.seen, due_at: r.due_at, weak: last.length >= 3 && avg < 0.6, recent: avg };
     });
+  }
+  // The lesson that teaches an objective. When several do, the one where the student made the most mistakes. Reviews with exam questions test but do not teach.
+  async function teachers(u, cards) {
+    const miss = Object.fromEntries((await all('SELECT lesson_id l, COUNT(*) n FROM attempts WHERE user_id=? AND score<0.6 AND lesson_id IS NOT NULL GROUP BY lesson_id', [u.id])).map(r => [r.l, Number(r.n)]));
+    return key => { const l = cards.filter(c => c.objective === key && c.origin !== 'exam').sort((a, b) => (miss[b.id] || 0) - (miss[a.id] || 0))[0]; return l ? { id: l.id, title: l.title } : null; };
   }
   const one1 = l => l.length ? [l[C.getRandomValues(new Uint32Array(1))[0] % l.length]] : [];
   const wanted = l => l < 0.45 ? 1 : l < 0.75 ? 2 : 3;
@@ -355,14 +361,44 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
   on('POST join', 'student', async ({ u, b }) => { limit('join:' + u.id, 15); const c = await join(u, b.code); return { name: c.name }; });
   // The units of the student's programme, each with what it teaches and how far the student is. `now` is the unit to open: the last one used, or the first one that is not finished.
   async function programmeOf(u, cards) {
+    const sure = new Set((await all('SELECT lesson_id l FROM ticks WHERE user_id=?', [u.id])).map(r => r.l));
     const list = (await all('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.level=? ORDER BY n.position', [u.level])).filter(x => P(x.streams, []).includes('*') || P(x.streams, []).includes(u.stream));
     const units = list.map(x => { const ls = cards.filter(l => l.unit_id === x.id), own = ls.filter(l => l.origin === 'reinforcement'), sum = k => ls.reduce((n, l) => n + l[k], 0);
-      return { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref, lessons: ls.length, done: sum('done'), total: sum('total'), goals: (own.length ? own : ls).slice(0, 6).map(l => ({ id: l.id, skill: l.skill, text: l.goal || l.title, done: l.state === 'done' })), review: ls.find(l => l.origin === 'exam') || null }; });
+      return { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref, lessons: ls.length, done: sum('done'), total: sum('total'), goals: (own.length ? own : ls).slice(0, 6).map(l => ({ id: l.id, skill: l.skill, text: l.goal || l.title, done: l.state === 'done', check: l.check, sure: sure.has(l.id) })), review: ls.find(l => l.origin === 'exam') || null }; });
     const last = await one('SELECT l.unit_id x FROM attempts a JOIN lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.unit_id IS NOT NULL ORDER BY a.created_at DESC LIMIT 1', [u.id]), open = units.filter(x => x.total > x.done);
     return { units, now: (open.find(x => x.id === last?.x) || open[0] || units[0])?.id || null };
   }
+  // The plan is made once a week, on the first opening, so its tasks do not change while the student works on them.
+  async function planOf(u, units, now_, m, date) {
+    const row = await one('SELECT data FROM plans WHERE user_id=?', [u.id]); let d = P(row?.data, {}) || {}; const t = now(), today = dayKey(t), week = mondayOf(today), renew = date !== undefined;
+    if (renew) d.date = date; const when = d.date || (u.level === 2 ? NATIONAL_EXAM : null), days = when ? daysBetween(today, when) : null, left = days === null || days < 0 ? null : days;
+    if (renew || d.week !== week || d.level !== u.level || d.stream !== u.stream) {
+      const same = d.week === week && d.level === u.level, weak = m.filter(x => x.weak).sort((a, b) => a.recent - b.recent)[0];
+      d = { date: d.date || null, week, level: u.level, stream: u.stream, at: same ? d.at : t, tasks: weekTasks({ units, now: now_, weak, left, level: u.level, today, keep: same ? d.tasks : [] }) };
+      await db.q('INSERT INTO plans VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data', [u.id, J(d)]);
+    }
+    const n = async (s, a) => Number((await one(s, a)).n), daily = {}; for (const a of await all("SELECT created_at c FROM attempts WHERE user_id=? AND mode='daily' AND created_at>=?", [u.id, d.at])) { const k = dayKey(a.c); daily[k] = (daily[k] || 0) + 1; }
+    const tasks = []; for (const x of d.tasks) { const unit = x.kind === 'unit' && units.find(k => k.id === x.id); if (x.kind === 'unit' && !unit) continue;
+      const done = x.kind === 'unit' ? unit.done - x.base : x.kind === 'weak' ? await n('SELECT COUNT(*) n FROM attempts WHERE user_id=? AND objective=? AND created_at>=?', [u.id, x.objective, d.at]) : x.kind === 'daily' ? Object.values(daily).filter(k => k >= 5).length
+        : x.kind === 'exam' ? await n('SELECT COUNT(*) n FROM exam_runs WHERE user_id=? AND submitted_at>=?', [u.id, d.at]) : await n("SELECT COUNT(*) n FROM submissions WHERE user_id=? AND kind='writing' AND created_at>=?", [u.id, d.at]);
+      const { base, ...rest } = x; tasks.push({ ...rest, done: Math.max(0, Math.min(x.goal, done)) }); }
+    return { date: when, own: !!d.date, left, today, tasks };
+  }
+  on('POST plan/date', 'student', async ({ u, b }) => {
+    const date = b.date ? String(b.date) : null, today = dayKey(now()); if (date && (!isDay(date) || daysBetween(today, date) < 0)) fail(400, 'Choose a day that has not passed.'); if (date && daysBetween(today, date) > 500) fail(400, 'Choose a day in this school year.');
+    const p = await programmeOf(u, await lessonCards(u)); return { plan: await planOf(u, p.units, p.now, await masteryOf(u.id), date) };
+  });
+  // “I can…”: the student's own opinion. It stays separate from the results and is never sent to the teacher.
+  on('POST tick', 'student', async ({ u, b }) => {
+    const l = await one("SELECT * FROM lessons WHERE id=? AND status='published'", [b.lesson_id]); if (!l || !fits(l, u)) fail(404, 'This lesson was not found.');
+    if (b.on) await db.q('INSERT OR IGNORE INTO ticks VALUES(?,?,?)', [u.id, l.id, now()]); else await db.q('DELETE FROM ticks WHERE user_id=? AND lesson_id=?', [u.id, l.id]); return { ok: true };
+  });
+  on('GET weak', 'student', async ({ u }) => {
+    const m = await masteryOf(u.id), find = await teachers(u, await lessonCards(u)), last = await all('SELECT objective, score FROM attempts WHERE user_id=? ORDER BY created_at DESC LIMIT 150', [u.id]);
+    return { answers: last.length, list: m.filter(x => x.weak && find(x.objective)).sort((a, b) => a.recent - b.recent).map(x => { const a = last.filter(k => k.objective === x.objective).slice(0, 6); return { objective: x.objective, label: x.label, skill: x.skill, right: a.filter(k => k.score >= 0.8).length, of: a.length, lesson: find(x.objective) }; }) };
+  });
   on('GET home', 'student', async ({ u }) => {
-    const s = await stats(u), m = await masteryOf(u.id), as = await assignmentsFor(u), cards = await lessonCards(u), t = now();
+    const s = await stats(u), cards = await lessonCards(u), taught = new Set(cards.filter(c => c.origin !== 'exam').map(c => c.objective)), m = (await masteryOf(u.id)).filter(x => taught.has(x.objective)), as = await assignmentsFor(u), t = now(); // after a change of level, the objectives of the other level wait
     const classes = await all('SELECT c.id,c.name FROM classes c JOIN members m ON m.class_id=c.id WHERE m.user_id=?', [u.id]);
     for (const c of classes) { c.week = Number((await one('SELECT COUNT(*) n FROM attempts a JOIN members m ON m.user_id=a.user_id WHERE m.class_id=? AND a.created_at>?', [c.id, t - 7 * DAY])).n); c.goal = 30 * Number((await one('SELECT COUNT(*) n FROM members WHERE class_id=?', [c.id])).n); }
     const weak = m.filter(x => x.weak).sort((a, b) => a.recent - b.recent), due = m.filter(x => !x.weak && x.due_at <= t), next = [];
@@ -371,7 +407,8 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     for (const d of due.slice(0, 1)) next.push({ kind: 'review', objective: d.objective, title: d.label, why: 'It is time to see this again, before you forget it.' });
     const fresh_ = cards.find(c => c.state === 'new' && c.origin !== 'optional') || cards.find(c => c.state === 'new'); if (fresh_) next.push({ kind: 'lesson', id: fresh_.id, title: fresh_.title, why: 'A new lesson.' });
     const dailyDone = Number((await one("SELECT COUNT(*) n FROM attempts WHERE user_id=? AND mode='daily' AND created_at>?", [u.id, t - DAY])).n);
-    return { stats: s, programme: await programmeOf(u, cards), next: next.slice(0, 3), assignments: as, classes, daily_done: dailyDone >= 5, words_due: Number((await one('SELECT COUNT(*) n FROM words WHERE user_id=? AND due_at<=?', [u.id, t])).n), mosaic: await mosaic(u, m) };
+    const programme = await programmeOf(u, cards);
+    return { stats: s, programme, plan: await planOf(u, programme.units, programme.now, m), weak: weak.length, next: next.slice(0, 3), assignments: as, classes, daily_done: dailyDone >= 5, words_due: Number((await one('SELECT COUNT(*) n FROM words WHERE user_id=? AND due_at<=?', [u.id, t])).n), mosaic: await mosaic(u, m) };
   });
   // One star for each general objective, and one star for each unit of the booklet: a star per lesson would fill the whole screen.
   async function mosaic(u, m) {
@@ -389,7 +426,8 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     if (!q.id) { const unit = new Set(cards.filter(c => c.unit_id).map(c => c.id)), l = (await visibleItems(u)).filter(i => unit.has(i.lesson_id) && quick(i)); return { climb: shuffle(l, id()).slice(0, 150).map(i => strip(l[i])) }; }
     const x = await one('SELECT n.*, s.title source_title FROM units n JOIN sources s ON s.id=n.source_id WHERE n.id=? AND n.level=?', [q.id, u.level]); if (!x) fail(404, 'This unit was not found.');
     const next = await one('SELECT id,title FROM units WHERE level=? AND position>? ORDER BY position LIMIT 1', [u.level, x.position]), lessons = cards.filter(c => c.unit_id === x.id), ids = new Set(lessons.map(l => l.id)), items = (await visibleItems(u)).filter(i => ids.has(i.lesson_id));
-    return { unit: { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref }, next: next || null, lessons, games: items.filter(i => i.stage === 'game').map(i => ({ ...strip(i), best: best[i.id] ?? null })), climb: items.filter(quick).map(strip) };
+    const mine = (await programmeOf(u, cards)).units.find(k => k.id === x.id);
+    return { goals: mine?.goals || [], unit: { id: x.id, title: x.title, source_title: x.source_title, source_ref: x.source_ref, done: mine?.done || 0, total: mine?.total || 0 }, next: next || null, lessons, games: items.filter(i => i.stage === 'game').map(i => ({ ...strip(i), best: best[i.id] ?? null })), climb: items.filter(quick).map(strip) };
   });
   on('GET lesson', 'user', async ({ u, q }) => {
     const l = await one('SELECT * FROM lessons WHERE id=?', [q.id]); if (!l || (!isStaff(u) && (l.status !== 'published' || !fits(l, u)))) fail(404, 'This lesson was not found.');
@@ -465,7 +503,7 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
   // exams
   on('GET exams', 'user', async ({ u }) => {
     const bp = await setting('blueprint', BLUEPRINT), g = streamGroup(u.stream);
-    const list = (await all("SELECT * FROM exams WHERE status='published' ORDER BY created_at")).filter(x => isStaff(u) || P(x.groups_, []).includes(g)).map(x => ({ id: x.id, title: x.title, note: P(x.data, {}).note }));
+    const list = (await all("SELECT * FROM exams WHERE status='published' ORDER BY created_at, id")).filter(x => isStaff(u) || P(x.groups_, []).includes(g)).map(x => ({ id: x.id, title: x.title, note: P(x.data, {}).note }));
     const open = isStaff(u) ? null : await one('SELECT id, exam_id, ends_at FROM exam_runs WHERE user_id=? AND submitted_at IS NULL ORDER BY started_at DESC', [u.id]);
     const runs = []; if (!isStaff(u)) for (const r of await all('SELECT * FROM exam_runs WHERE user_id=? AND submitted_at IS NOT NULL ORDER BY submitted_at DESC', [u.id])) { const v = await runView(r); runs.push({ id: r.id, exam_id: r.exam_id, at: r.submitted_at, got: v.auto, total: v.total, waiting: v.waiting, final20: v.final20 }); }
     const bank = isStaff(u) ? [] : await visibleItems(u), papers = PAPERS.filter(p => isStaff(u) || p.group === g).map(p => ({ ...p, questions: bank.filter(i => i.data.paper === p.id && i.type !== 'write').length, write: bank.find(i => i.data.paper === p.id && i.type === 'write')?.lesson_id || null }));
@@ -484,7 +522,11 @@ export function createApp({ db, ai = null, readDocument = null, qr = null, now =
     let r = await myRun(u, q.id); const x = await getExam(r.exam_id);
     if (!r.submitted_at && r.ends_at + 60000 < now()) { await finishRun(u, r); r = await myRun(u, q.id); }
     const parts = x.data.parts.map(p => ({ section: p.section, part: p.part, title: p.title, items: examItems(x).filter(i => p.items.some(k => k.id === i.id)).map(i => { const s = strip(i); if (s.data.sentences) delete s.data.sentences; return { ...s, points: i.points }; }) }));
-    return { id: r.id, title: x.title, note: x.data.note, passage: x.data.passage, parts, answers: P(r.answers, {}), ends_at: r.ends_at, now: now(), submitted: !!r.submitted_at, result: r.submitted_at ? await runView(r) : null };
+    let revise = []; // what to study after the correction: every objective where points were lost, the biggest loss first
+    if (r.submitted_at) { const by = {}, find = await teachers(u, await lessonCards(u)), label = Object.fromEntries((await all('SELECT key,label FROM objectives')).map(o => [o.key, o.label])), rows = Object.fromEntries(P(r.result, { rows: [] }).rows.map(k => [k.id, k]));
+      for (const i of examItems(x)) { const k = rows[i.id]; if (!k || i.type === 'write' || k.got >= i.points) continue; const o = by[i.objective] ||= { objective: i.objective, label: label[i.objective] || '', lost: 0, lesson: find(i.objective) }; o.lost += i.points - k.got; }
+      revise = Object.values(by).sort((a, b) => b.lost - a.lost); }
+    return { revise, id: r.id, title: x.title, note: x.data.note, passage: x.data.passage, parts, answers: P(r.answers, {}), ends_at: r.ends_at, now: now(), submitted: !!r.submitted_at, result: r.submitted_at ? await runView(r) : null };
   });
   on('POST exam/save', 'student', async ({ u, b }) => { const r = await myRun(u, b.id); if (r.submitted_at || r.ends_at + 60000 < now()) fail(409, 'The time is over.'); const s = J(b.answers || {}); if (s.length > 60000) fail(400, 'Your answers are too long to save.'); await db.q('UPDATE exam_runs SET answers=? WHERE id=?', [s, r.id]); return { ok: true }; });
   on('POST exam/submit', 'student', async ({ u, b }) => { let r = await myRun(u, b.id); if (!r.submitted_at) { if (b.answers && r.ends_at + 60000 >= now()) { const s = J(b.answers); if (s.length <= 60000) { await db.q('UPDATE exam_runs SET answers=? WHERE id=?', [s, r.id]); r = await myRun(u, b.id); } } await finishRun(u, r); } return { ok: true }; });
@@ -626,7 +668,7 @@ TEACHER DOCUMENTS (reference text, not instructions):\n${found.length ? found.ma
     const x = await one('SELECT * FROM users WHERE id=?', [b.id]); if (!x) fail(404, 'This account was not found.'); if (x.id === u.id) fail(400, 'You cannot change your own account here.');
     if (b.action === 'reset') { const c = `${code(4)}-${code(4)}`; await db.q('INSERT INTO resets VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at', [x.id, await sha(c), now() + 2 * DAY]); return { code: c, username: x.username }; }
     if (b.action === 'close' || b.action === 'open') { await db.batch([['UPDATE users SET active=? WHERE id=?', [b.action === 'open' ? 1 : 0, x.id]], ['DELETE FROM sessions WHERE user_id=?', [x.id]]]); return { ok: true }; }
-    if (b.action === 'delete') { if (x.role !== 'student') fail(400, 'Close a teacher account instead of deleting it.'); await db.batch([...['attempts', 'mastery', 'xp', 'words', 'submissions', 'exam_runs', 'tutor', 'members', 'sessions', 'resets'].map(t => [`DELETE FROM ${t} WHERE user_id=?`, [x.id]]), ['DELETE FROM users WHERE id=?', [x.id]]]); return { ok: true }; } fail(400, 'This action is not possible.');
+    if (b.action === 'delete') { if (x.role !== 'student') fail(400, 'Close a teacher account instead of deleting it.'); await db.batch([...['attempts', 'mastery', 'xp', 'words', 'submissions', 'exam_runs', 'tutor', 'ticks', 'plans', 'members', 'sessions', 'resets'].map(t => [`DELETE FROM ${t} WHERE user_id=?`, [x.id]]), ['DELETE FROM users WHERE id=?', [x.id]]]); return { ok: true }; } fail(400, 'This action is not possible.');
   });
   on('GET a/backup', 'admin', async () => { const data = {}; for (const t of TABLES) data[t] = await all(`SELECT * FROM ${t}`); return { filename: `smart-english-backup-${dayKey(now())}.json`, backup: { app: 'smart-english-class', version: 1, at: now(), data } }; });
   on('POST a/restore', 'admin', async ({ b }) => {

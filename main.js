@@ -8,7 +8,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent 
 
 const STUDENT = [['home', 'home', 'Home', 1], ['programme', 'map', 'Programme', 1], ['learn', 'book', 'Learn'], ['practise', 'pen', 'Practise', 1], ['exam', 'cap', 'Exam', 1], ['improve', 'globe', 'Improve Your English'], ['progress', 'chart', 'My progress'], ['profile', 'user', 'Profile'], ['more', 'more', 'More', 2]];
 const STAFF = [['home', 'users', 'Classes', 1], ['reviews', 'pen', 'To mark', 1], ['content', 'book', 'Lessons', 1], ['admin', 'gear', 'Admin', 1], ['profile', 'user', 'Profile', 1]];
-const parent = { lesson: 'learn', play: 'practise', skill: 'practise', type: 'practise', objective: 'practise', repair: 'practise', run: 'exam', paper: 'exam', class: 'home', student: 'home', edit: 'content', source: 'content', words: 'practise', texts: 'practise', partner: 'practise', tutor: 'learn', diagnostic: 'home', unit: 'programme', game: 'programme' };
+const parent = { lesson: 'learn', play: 'practise', skill: 'practise', type: 'practise', objective: 'practise', repair: 'practise', run: 'exam', paper: 'exam', class: 'home', student: 'home', edit: 'content', source: 'content', words: 'practise', texts: 'practise', partner: 'practise', tutor: 'learn', diagnostic: 'home', unit: 'programme', game: 'programme', weak: 'practise', mock: 'exam' };
 
 function shell() {
   const st = S.user.role === 'student', items = st ? STUDENT.filter(n => n[0] !== 'exam' || S.user.level === 2).map(n => n[0] === 'improve' && S.user.level === 1 ? [n[0], n[1], 'Improve', 1] : n) : STAFF.filter(n => n[0] !== 'admin' || S.user.role === 'admin');

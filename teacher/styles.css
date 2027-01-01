@@ -129,3 +129,21 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .advice details{border-bottom:1px solid var(--line)}.advice summary{padding:.4rem 0;min-height:52px}.advice ul{padding-bottom:1rem}.advice li+li{margin-top:.4rem}.src{border-top:1px solid var(--line);padding-top:.6rem}
 section[id^=x-]{scroll-margin-top:76px}.tag.exam{display:inline-block;background:var(--wash);color:var(--deep)}
 .starry{background:var(--main);color:#fff}.starry p{margin-top:.6rem}.hero:not(:has(.mosaic)){grid-template-columns:1fr}
+
+/* one colour for each skill, in the whole app. Green means progress. */
+.sk-vocabulary{--k:#7438b5}.sk-functions{--k:#b02668}.sk-grammar{--k:#1f55c4}.sk-reading{--k:#a84c08}.sk-writing{--k:#0d6682}.sk-listening{--k:#56607f}
+.item .ico[class*=sk-]{background:var(--k);color:#fff}.tile[class*=sk-] svg{color:var(--k)}.goals li[class*=sk-]:not(.ok) svg{color:var(--k)}
+/* home */
+.home .hero{padding-bottom:0;gap:10px}.home .hero .btn{min-width:11rem}
+.steps{display:flex;align-items:flex-end;gap:3px;height:168px}.steps a{position:relative;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;color:#fff;text-decoration:none}
+.steps span{position:relative;display:block;width:100%;background:#ffffff2e;border-radius:7px 7px 0 0;overflow:hidden}.steps span i{position:absolute;inset:auto 0 0;background:#3ecfa4}.steps b{position:absolute;inset:auto 0 6px;text-align:center;font-weight:600}
+.steps .here span{background:var(--sun)}.steps .here b{color:#14204a}.steps .here svg{color:var(--sun);flex:none;margin-bottom:2px}.steps a:focus-visible{outline-offset:-3px}
+.factrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}.home .factrow{margin-top:16px}
+.fact{display:flex;flex-direction:column;align-items:flex-start;padding:14px 16px;border:0;border-radius:16px;text-align:start;text-decoration:none;color:var(--ink);cursor:pointer;line-height:1.35}.fact strong{font-size:2rem;line-height:1.15;font-weight:600}.fact small{margin-top:auto;padding-top:.35rem;font-size:.86rem}.fact.sunny{background:#ffe08a}.fact.sunny small{text-decoration:underline;text-underline-offset:3px}.fact.green{background:#c5f0e0}
+.fact strong:not(:empty){overflow-wrap:anywhere}
+.ubar .bar,.week .bar{margin:.35rem 0}.ubar .bar i,.week .bar i{background:var(--mint)}.week .full .ico{background:var(--mint);color:#fff}
+.cans{list-style:none;padding:0;border-top:1px solid var(--line)}.cans li{border-bottom:1px solid var(--line);padding:.5rem 0 .7rem}.can{display:flex;align-items:center;gap:.8rem;width:100%;min-height:52px;padding:.3rem 0;border:0;background:none;text-align:start;font-weight:600;cursor:pointer}
+.can i{flex:none;display:grid;place-items:center;width:34px;height:34px;border:3px solid var(--k,var(--main));border-radius:9px;color:transparent}.can[aria-pressed=true] i{background:var(--k,var(--main));color:#fff}.cans p{padding-inline-start:calc(34px + .8rem)}
+.weaks{list-style:none;padding:0}.skl{display:flex;align-items:center;gap:.45rem;font-weight:600;color:var(--k)}
+@media(min-width:900px){.home .hero{padding-bottom:0;align-items:end}.home .hero>.stack{padding-bottom:36px}.steps{height:210px}}
+.week>.row{align-items:baseline}.week>.list{margin-top:.8rem}.fact.rose{background:#ffd3ca}

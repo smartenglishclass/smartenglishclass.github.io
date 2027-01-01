@@ -16,13 +16,15 @@ const why = t => h`<p>${t}</p>`;
 
 export async function unitView(root, id) {
   const d = await get('unit', { id }), games = ORDER.map(t => t === 'climb' ? { type: t } : d.games.find(g => g.type === t)).filter(Boolean), got = games.reduce((n, g) => n + starOf(g, id), 0);
-  const { lessonRow } = await import('./student.js'), book = d.lessons.filter(l => l.origin === 'official'), mine = d.lessons.filter(l => l.origin !== 'official');
-  set(root, h`<div class="stack big"><header class="stack tight"><p><a class="btn alt small" href="#programme">Go back</a></p><h1>${d.unit.title}</h1><p class="soft">${got} of ${games.length * 3} stars</p></header>
+  const { lessonRow, canList, canText, wireCans, unitBar } = await import('./student.js'), book = d.lessons.filter(l => l.origin === 'official'), mine = d.lessons.filter(l => l.origin !== 'official');
+  set(root, h`<div class="stack big"><header class="stack tight"><p><a class="btn alt small" href="#programme">Go back</a></p><h1>${d.unit.title}</h1></header><div class="panel">${unitBar(d.unit)}<p class="fine soft">${got} of ${games.length * 3} stars in the games</p></div>
   <section class="stack tight"><h2>What you will learn</h2><ul class="list">${mine.filter(l => l.origin !== 'exam').map(l => lessonRow({ ...l, inUnit: true }))}</ul></section>
   <section class="stack"><h2>Play</h2><div class="games">${games.map(g => h`<a class="game ${g.type}" href="#game-${id}_${g.type}">${icon(GAME[g.type][0], 34)}<h3>${GAME[g.type][1]}</h3><p class="fine">${g.type === 'climb' && record(id) ? `Your record: step ${record(id)}` : GAME[g.type][2]}</p>${three(starOf(g, id))}</a>`)}</div></section>
+  ${d.goals.length ? h`<section class="stack tight"><h2>I can…</h2><p>Tick what you can do now. Only you see it. <strong data-cans>${canText(d.goals)}</strong></p>${canList(d.goals)}</section>` : ''}
   ${mine.filter(l => l.origin === 'exam').map(l => h`<section class="panel sun stack tight"><h2>Ready for the exam?</h2><p>Questions on this unit from real national exams. ${l.done ? `${l.done} of ${l.total} done.` : `${l.total} questions and a writing task.`}</p><p><a class="btn" href="#lesson-${l.id}">Review this unit</a></p></section>`)}
   ${book.length ? h`<section class="stack tight"><h2>Lessons from your booklet</h2><ul class="list">${book.map(l => lessonRow({ ...l, inUnit: true }))}</ul></section>` : ''}
   <p class="soft fine">The unit and its objectives come from ${d.unit.source_title}, ${d.unit.source_ref}. The texts, exercises and games were written for this app.</p></div>`);
+  wireCans(root, d.goals);
 }
 
 export async function gameView(root, key) {

@@ -38,5 +38,7 @@ CREATE TABLE IF NOT EXISTS exams(id TEXT PRIMARY KEY, title TEXT NOT NULL, group
 CREATE TABLE IF NOT EXISTS exam_runs(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, exam_id TEXT NOT NULL, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
  submitted_at INTEGER, answers TEXT NOT NULL, result TEXT);
 CREATE TABLE IF NOT EXISTS tutor(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ticks(user_id TEXT NOT NULL, lesson_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(user_id,lesson_id));
+CREATE TABLE IF NOT EXISTS plans(user_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 `;
-export const TABLES = ['settings','users','classes','members','sources','units','objectives','lessons','items','attempts','mastery','xp','words','assignments','submissions','exams','exam_runs','tutor'];
+export const TABLES = ['settings','users','classes','members','sources','units','objectives','lessons','items','attempts','mastery','xp','words','assignments','submissions','exams','exam_runs','tutor','ticks','plans'];
