@@ -1,5 +1,6 @@
 // The units of the booklet and their four phone games: Swipe, Word Rain, Phone Chat and Stairway Climb.
 // A game never ends on a mistake without an explanation, stops when the student leaves the screen, and can be played with one thumb.
+import { tabs } from './objectives-ar.js';
 import { h, $, $$, set, get, post, icon, bar, toast, localStorageGet, localStorageSet } from './ui.js';
 import { arabicOn } from './arabic.js';
 
@@ -18,7 +19,7 @@ export async function unitView(root, id) {
   const d = await get('unit', { id }), games = ORDER.map(t => t === 'climb' ? { type: t } : d.games.find(g => g.type === t)).filter(Boolean), got = games.reduce((n, g) => n + starOf(g, id), 0);
   const { lessonRow, canList, canText, wireCans, unitBar } = await import('./student.js'), book = d.lessons.filter(l => l.origin === 'official'), mine = d.lessons.filter(l => l.origin !== 'official');
   set(root, h`<div class="stack big"><header class="stack tight"><p><a class="btn alt small" href="#programme">Go back</a></p><h1>${d.unit.title}</h1></header><div class="panel">${unitBar(d.unit)}<p class="fine soft">${got} of ${games.length * 3} stars in the games</p></div>
-  <section class="stack tight"><h2>What you will learn</h2><ul class="list">${mine.filter(l => l.origin !== 'exam').map(l => lessonRow({ ...l, inUnit: true }))}</ul></section>
+  <section class="stack tight"><h2>What you will learn</h2>${tabs(mine.map(l => l.goal), h`<ul class="list">${mine.filter(l => l.origin !== 'exam').map(l => lessonRow({ ...l, inUnit: true }))}</ul>`)}</section>
   <section class="stack"><h2>Play</h2><div class="games">${games.map(g => h`<a class="game ${g.type}" href="#game-${id}_${g.type}">${icon(GAME[g.type][0], 34)}<h3>${GAME[g.type][1]}</h3><p class="fine">${g.type === 'climb' && record(id) ? `Your record: step ${record(id)}` : GAME[g.type][2]}</p>${three(starOf(g, id))}</a>`)}</div></section>
   ${d.goals.length ? h`<section class="stack tight"><h2>I can…</h2><p>Tick what you can do now. Only you see it. <strong data-cans>${canText(d.goals)}</strong></p>${canList(d.goals)}</section>` : ''}
   ${mine.filter(l => l.origin === 'exam').map(l => h`<section class="panel sun stack tight"><h2>Ready for the exam?</h2><p>Questions on this unit from real national exams. ${l.done ? `${l.done} of ${l.total} done.` : `${l.total} questions and a writing task.`}</p><p><a class="btn" href="#lesson-${l.id}">Review this unit</a></p></section>`)}

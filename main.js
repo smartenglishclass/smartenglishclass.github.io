@@ -1,8 +1,9 @@
 import { h, $, $$, set, get, post, go, toast, dialog, values, quiet, share, S, icon, logo, star, mosaic, fields, linkLevel, streamOptions } from './ui.js';
 import { views } from './student.js';
 import { teacherViews } from './teacher.js';
+import { startTap } from './tap.js';
 import { startArabic, arabicOn, setArabic } from './arabic.js';
-startArabic();
+startArabic(); startTap();
 const app = document.getElementById('app'); let joinCode = null, installEvent = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
 

@@ -89,6 +89,9 @@ I knew it | كنت أعرفها
 Not yet | ليس بعد
 Write a text | اكتب نصاً
 Send to my teacher | أرسل إلى أستاذي
+Choose my unit | اختر وحدتي
+Change my unit | غيّر وحدتي
+See all my progress | شاهد كل تقدمي
 Continue | تابع
 Hand in | سلّم
 Back to exam preparation | العودة إلى الاستعداد للامتحان
@@ -106,6 +109,7 @@ Bring it back | استرجعها
 Delete | حذف
 Save | حفظ
 Cancel | إلغاء
+Save word | احفظ الكلمة
 Close | إغلاق
 Try again | حاول مرة أخرى
 Go back | رجوع
@@ -168,8 +172,8 @@ const FIND = new RegExp(`\\b(${[...WORD.keys()].sort((a, b) => b.length - a.leng
 const reviews = n => `راجع ${n === 1 ? 'كلمة واحدة' : n === 2 ? 'كلمتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} كلمات` : `${n} كلمة`}`;
 const button = t => BUTTONS.get(t) || (/^Open Unit \d+$/.test(t) ? `افتح الوحدة ${t.slice(10)}` : null) || (/^Review \d+ words?$/.test(t) ? reviews(parseInt(t.slice(7), 10)) : null);
 
-const PRESS = '.btn,.link,.nav a span,.tile h3,.item strong', TEXTS = '.passage,.chat,.fb,[data-gloss]', EXAMPLE = '[data-gloss] .panel li';
-const NOT = '.exam,.ar,.ar2,ruby,h1,h2,h3,.tag,.btn,.link,.item,.meter,.opts,.sent,.bub.me,pre,textarea,input,select,[data-noar]';
+const PRESS = '.btn,.link,.nav a span,.tile h3,.item strong', TEXTS = '.chat,.fb,[data-gloss]', EXAMPLE = '[data-gloss] .panel li';
+const NOT = '[data-read],.exam,.ar,.ar2,ruby,h1,h2,h3,.tag,.btn,.link,.item,.meter,.opts,.sent,.bub.me,pre,textarea,input,select,[data-noar]';
 const small = (tag, t) => { const s = document.createElement(tag); s.className = 'ar2'; s.lang = 'ar'; s.dir = 'rtl'; s.textContent = t; return s; };
 const find = (root, sel) => [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
 export const arabicOn = () => localStorageGet('arabic') !== 'off' && (!S.user || S.user.role === 'student');
@@ -178,9 +182,9 @@ function dress(root) {
   for (const e of find(root, PRESS)) if (!e.closest('[data-noar]') && !e.querySelector('.ar2')) { const t = button(e.textContent.trim()); if (t) e.append(small('span', t)); }
   for (const o of find(root, 'select[name=level] option,select[name=stream] option')) { const t = CHOICES.get(o.textContent); if (t) o.textContent += ` – ${t}`; }
   for (const e of find(root, EXAMPLE)) { const t = EXAMPLES.get(e.textContent.trim()); if (t && !e.querySelector('.ar2')) e.append(small('span', t)); }
-  for (const area of find(root, TEXTS)) if (!area.parentElement.closest(TEXTS) && !area.closest('.exam')) gloss(area);
+  for (const area of find(root, TEXTS)) if (!area.parentElement.closest(TEXTS) && !area.closest('.exam,[data-read]')) gloss(area);
 }
-// Each difficult word gets its Arabic once in a text, the first time it appears.
+// Reading texts are left alone: there the student taps a word (tap.js). Elsewhere each difficult word gets its Arabic once in a text, the first time it appears.
 function gloss(area) {
   const seen = new Set([...area.querySelectorAll('ruby')].map(r => r.dataset.w)), nodes = [], w = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) { const e = w.currentNode.parentElement; if (!e.closest(NOT) && !e.closest('li')?.querySelector('.ar2')) nodes.push(w.currentNode); }
